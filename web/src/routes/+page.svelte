@@ -77,9 +77,6 @@
         body: JSON.stringify({
           question,
           model,
-          // Sequences travel as text, not as a multipart upload: they are small,
-          // and this keeps the whole turn in one request the server can log as
-          // a single unit of provenance.
           sequences: files
             .filter((f) => f.detected.kind === 'fasta' || f.detected.kind === 'alignment')
             .map((f) => ({ name: f.name, fasta: f.content }))
@@ -91,8 +88,6 @@
         throw new Error(`server returned ${res.status}${detail ? `: ${detail}` : ''}`);
       }
 
-      // Manual SSE parse: EventSource cannot POST, and a question does not
-      // belong in a query string where it lands in proxy logs.
       const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
       let buf = '';
       for (;;) {
@@ -128,8 +123,6 @@
         turn.thinking += ev.text;
         break;
       case 'token':
-        // The first answer token is the signal that reasoning is over; the
-        // server does not send a separate end-of-thinking event.
         if (!turn.thinkingDone) {
           turn.thinkingDone = true;
           turn.thinkingSeconds = Math.round((performance.now() - startedAt) / 1000);
@@ -150,14 +143,22 @@
   <div class="thread">
     {#if turns.length === 0}
       <div class="empty">
+        <div class="empty-kicker">Model Context Protocol · Genomic Surveillance Workbench</div>
         <h1>Ask about 24+ years of swine pathogen sequence data</h1>
         <p>
-          Trends and distributions come from the local corpus. Alignments, trees and
-          classification run on demand. Attach sequences, trees, alignments or tables.
+          Trends, sublineage counts, and 95% Wilson confidence intervals run against the local
+          DuckDB corpus. MAFFT alignments, FastTree / IQ-TREE 2 phylogenies, and Nextclade /
+          octoFLU classifications execute on demand. Attach FASTA, Newick, or tabular files below.
         </p>
+        <div class="suggestions-label">Example Queries</div>
         <div class="suggestions">
           {#each SUGGESTIONS as s}
-            <button class="suggestion" onclick={() => ask(s, [])}>{s}</button>
+            <button type="button" class="suggestion" onclick={() => ask(s, [])}>
+              <span>{s}</span>
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path>
+              </svg>
+            </button>
           {/each}
         </div>
       </div>
@@ -166,13 +167,16 @@
     {#each turns as turn}
       <div class="turn-q">
         <div class="avatar">You</div>
-        <div>
+        <div style="min-width:0">
           <div class="text">{turn.question}</div>
           {#if turn.files.length}
             <div class="attachments" style="margin-top:8px">
               {#each turn.files as f}
                 <span class="attachment">
-                  <span>🧬</span>{f.name}
+                  <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path><polyline points="14 2 14 8 20 8"></polyline>
+                  </svg>
+                  <span class="att-name">{f.name}</span>
                   {#if f.detected.detail}<span class="meta">{f.detected.detail}</span>{/if}
                 </span>
               {/each}
@@ -182,9 +186,6 @@
       </div>
 
       <div class="turn-a">
-        <!-- Shown the instant a turn starts. Without it, a slow model on CPU
-             is indistinguishable from a hang, which is the single most common
-             "it's broken" report. -->
         {#if turn.events.length === 0 && !turn.answer && !turn.error}
           <div class="trace-step" style="margin-bottom:12px">
             <span class="spinner"></span>
@@ -217,25 +218,29 @@
           {:else if r.kind === 'search'}
             {@const sr = r.payload as SearchResponse}
             <div class="card" style="margin-top:16px">
-              <div class="card-head"><h2 class="card-title">Matching records ({sr.records.length}{sr.truncated ? '+' : ''})</h2></div>
-              <table class="data">
-                <thead>
-                  <tr><th>Accession</th><th>Strain</th><th>Collected</th><th>State</th><th>Host</th><th>Lineage</th><th class="num">Len</th></tr>
-                </thead>
-                <tbody>
-                  {#each sr.records as rec}
-                    <tr>
-                      <td class="mono">{rec.accession}</td>
-                      <td>{rec.strain_name ?? '—'}</td>
-                      <td class="mono">{rec.collected ?? '—'}</td>
-                      <td>{rec.state ?? rec.country ?? '—'}</td>
-                      <td>{rec.host ?? '—'}</td>
-                      <td class="mono">{rec.lineage ?? 'unclassified'}</td>
-                      <td class="num">{rec.length}</td>
-                    </tr>
-                  {/each}
-                </tbody>
-              </table>
+              <div class="card-head">
+                <h2 class="card-title">Matching records ({sr.records.length}{sr.truncated ? '+' : ''})</h2>
+              </div>
+              <div class="table-scroll">
+                <table class="data">
+                  <thead>
+                    <tr><th>Accession</th><th>Strain</th><th>Collected</th><th>State</th><th>Host</th><th>Lineage</th><th class="num">Len</th></tr>
+                  </thead>
+                  <tbody>
+                    {#each sr.records as rec}
+                      <tr>
+                        <td class="mono">{rec.accession}</td>
+                        <td>{rec.strain_name ?? '—'}</td>
+                        <td class="mono">{rec.collected ?? '—'}</td>
+                        <td>{rec.state ?? rec.country ?? '—'}</td>
+                        <td>{rec.host ?? '—'}</td>
+                        <td class="mono">{rec.lineage ?? 'unclassified'}</td>
+                        <td class="num">{rec.length}</td>
+                      </tr>
+                    {/each}
+                  </tbody>
+                </table>
+              </div>
               <ResultContext ctx={sr.context} />
             </div>
           {:else if r.kind === 'classify'}
@@ -244,25 +249,34 @@
               <div class="card-head">
                 <h2 class="card-title">Classification ({cr.calls.length} sequences · {cr.scheme})</h2>
               </div>
-              <table class="data">
-                <thead>
-                  <tr><th>Sequence</th><th>Subtype / Clade</th><th class="num">Support</th><th>Method</th><th>Notes</th></tr>
-                </thead>
-                <tbody>
-                  {#each cr.calls as c}
-                    <tr>
-                      <td class="mono">{c.id}</td>
-                      <td class="mono">{c.label ?? 'unclassified'}</td>
-                      <td class="num">{c.label ? `${(c.support * 100).toFixed(1)}%` : '—'}</td>
-                      <td>{c.method}</td>
-                      <td>{c.unclassified_reason ?? '—'}</td>
-                    </tr>
-                  {/each}
-                </tbody>
-              </table>
+              <div class="table-scroll">
+                <table class="data">
+                  <thead>
+                    <tr><th>Sequence</th><th>Subtype / Clade</th><th class="num">Support</th><th>Method</th><th>Notes</th></tr>
+                  </thead>
+                  <tbody>
+                    {#each cr.calls as c}
+                      <tr>
+                        <td class="mono">{c.id}</td>
+                        <td class="mono">{c.label ?? 'unclassified'}</td>
+                        <td class="num">{c.label ? `${(c.support * 100).toFixed(1)}%` : '—'}</td>
+                        <td>{c.method}</td>
+                        <td>{c.unclassified_reason ?? '—'}</td>
+                      </tr>
+                    {/each}
+                  </tbody>
+                </table>
+              </div>
               {#if cr.warnings?.length}
                 {#each cr.warnings as w}
-                  <div class="callout warn" style="margin-top:8px"><span class="ico">△</span><span>{w}</span></div>
+                  <div class="callout warn" style="margin-top:10px">
+                    <span class="ico">
+                      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path><path d="M12 9v4"></path><path d="M12 17h.01"></path>
+                      </svg>
+                    </span>
+                    <span>{w}</span>
+                  </div>
                 {/each}
               {/if}
             </div>
@@ -271,14 +285,24 @@
             <div class="card" style="margin-top:16px">
               <div class="card-head">
                 <h2 class="card-title">Phylogeny ({tr.method}, {tr.n_tips} tips · {(tr.duration_ms / 1000).toFixed(1)} s)</h2>
-                <button class="btn" style="margin-left:auto;font-size:13px" onclick={() => downloadText(`tree-${tr.n_tips}tips.nwk`, tr.newick)}>
-                  ↓ Download .nwk
+                <button type="button" class="btn" onclick={() => downloadText(`tree-${tr.n_tips}tips.nwk`, tr.newick)}>
+                  <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" x2="12" y1="15" y2="3"></line>
+                  </svg>
+                  <span>Download .nwk</span>
                 </button>
               </div>
-              <pre class="mono" style="white-space:pre-wrap;word-break:break-all;font-size:12px;max-height:220px;overflow:auto;padding:8px;background:var(--bg-2);border-radius:6px">{tr.newick}</pre>
+              <pre class="newick-pre">{tr.newick}</pre>
               {#if tr.warnings?.length}
                 {#each tr.warnings as w}
-                  <div class="callout warn" style="margin-top:8px"><span class="ico">△</span><span>{w}</span></div>
+                  <div class="callout warn" style="margin-top:10px">
+                    <span class="ico">
+                      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path><path d="M12 9v4"></path><path d="M12 17h.01"></path>
+                      </svg>
+                    </span>
+                    <span>{w}</span>
+                  </div>
                 {/each}
               {/if}
               {#if tr.context}<ResultContext ctx={tr.context} />{/if}
@@ -287,8 +311,12 @@
         {/each}
 
         {#if turn.error}
-          <div class="callout warn" style="margin-top:14px">
-            <span class="ico">△</span>
+          <div class="callout warn" style="margin-top:12px">
+            <span class="ico">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path><path d="M12 9v4"></path><path d="M12 17h.01"></path>
+              </svg>
+            </span>
             <span><b>That query did not complete.</b> {turn.error}</span>
           </div>
         {/if}

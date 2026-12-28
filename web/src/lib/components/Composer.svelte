@@ -1,19 +1,16 @@
 <script lang="ts" module>
   import type { Detected } from '$lib/files';
 
-  // Exported from the module script: Svelte 5 does not allow exports from the
-  // instance script, and the page imports this type.
   export type Attachment = {
     name: string;
     bytes: number;
     detected: Detected;
-    /** Text content for text formats; a data URL for binary ones. */
     content: string;
   };
 </script>
 
 <script lang="ts">
-  import { detect, isBinaryKind, ICON } from '$lib/files';
+  import { detect, isBinaryKind } from '$lib/files';
   import ModelPicker from './ModelPicker.svelte';
   import { loadModel, saveModel } from '$lib/models';
 
@@ -49,8 +46,6 @@
   }
 
   function onKey(e: KeyboardEvent) {
-    // Enter sends, Shift+Enter is a newline. Pasted accession lists are common
-    // here, so the modifier goes on the newline rather than on send.
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); }
   }
 
@@ -71,8 +66,6 @@
         continue;
       }
 
-      // Sniff on a prefix: detection never needs the whole file, and a large
-      // multi-FASTA should not be held in the tab twice.
       const head = await f.slice(0, 65_536).text().catch(() => '');
       const detected = detect(f.name, head, f.size);
 
@@ -101,8 +94,6 @@
     i.click();
   }
 
-  // Pasting a FASTA or a tree straight into the box is common; treat a large
-  // paste as an attachment so it does not swamp the composer.
   function onPaste(e: ClipboardEvent) {
     const t = e.clipboardData?.getData('text') ?? '';
     if (t.length < 4000) return;
@@ -129,16 +120,25 @@
           <div class="attachments">
             {#each files as f, i}
               <span class="attachment" class:warn={!!f.detected.warning}>
-                <span>{ICON[f.detected.kind]}</span>
+                <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path><polyline points="14 2 14 8 20 8"></polyline>
+                </svg>
                 <span class="att-name">{f.name}</span>
                 <span class="meta">{f.detected.detail}</span>
-                <button onclick={() => (files = files.filter((_, j) => j !== i))}
-                        aria-label="Remove {f.name}">×</button>
+                <button
+                  type="button"
+                  onclick={() => (files = files.filter((_, j) => j !== i))}
+                  aria-label="Remove {f.name}"
+                >
+                  <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M18 6 6 18"></path><path d="m6 6 12 12"></path>
+                  </svg>
+                </button>
               </span>
             {/each}
           </div>
           {#each files.filter((f) => f.detected.warning) as f}
-            <div class="att-warning">△ {f.detected.warning}</div>
+            <div class="att-warning">{f.detected.warning}</div>
           {/each}
         {/if}
 
@@ -149,17 +149,34 @@
           onkeydown={onKey}
           onpaste={onPaste}
           rows="1"
-          placeholder="Ask about lineages, trends, or attach sequences, trees, tables…"
+          aria-label="Ask a question"
+          placeholder="Ask about lineages, trends, or attach FASTA, trees, or tables…"
         ></textarea>
 
         <div class="composer-row">
-          <button class="attach-btn" onclick={pick} title="Attach any file"><span>📎</span></button>
+          <button type="button" class="attach-btn" onclick={pick} title="Attach FASTA, Newick, or table">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"></path>
+            </svg>
+            <span class="attach-label">Attach</span>
+          </button>
+
           <ModelPicker bind:value={model} installed={installedModels} />
+
           <span class="composer-hint">Enter to send</span>
+
           {#if busy && onstop}
-            <button class="send-btn" onclick={onstop} aria-label="Stop" title="Stop this turn">■</button>
+            <button type="button" class="send-btn" onclick={onstop} aria-label="Stop" title="Stop this turn">
+              <svg class="icon-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <rect x="6" y="6" width="12" height="12" rx="1"></rect>
+              </svg>
+            </button>
           {:else}
-            <button class="send-btn" onclick={submit} disabled={!canSend} aria-label="Send">↑</button>
+            <button type="button" class="send-btn" onclick={submit} disabled={!canSend} aria-label="Send">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 19V5"></path><path d="m5 12 7-7 7 7"></path>
+              </svg>
+            </button>
           {/if}
         </div>
       </div>

@@ -15,7 +15,7 @@
   />
   <meta name="author" content="Faith Emmanuel Olabiyi (propenster)" />
   <meta name="robots" content="index, follow" />
-  <meta name="theme-color" content="#0f172a" />
+  <meta name="theme-color" content="#f1f4f8" />
   <link rel="canonical" href="https://spms.propenster.me/" />
 
   <!-- Open Graph -->
@@ -46,7 +46,7 @@
       "applicationCategory": "BioinformaticsApplication",
       "operatingSystem": "Web, Linux, macOS, Windows",
       "url": "https://spms.propenster.me/",
-      "codeRepository": "https://github.com/propenster/swine-pathogen-mcp-server",
+      "codeRepository": "https://github.com/propenster-labs/swine-pathogen-mcp-server",
       "isAccessibleForFree": true,
       "description": "An open-source Model Context Protocol (MCP) server and interactive bioinformatics workbench connecting LLMs to 24+ years (89,813 public NCBI GenBank records) of PRRSV-1, PRRSV-2 ORF5, and Swine Influenza A Virus (swIAV HA and NA) sequence data.",
       "keywords": [
@@ -76,12 +76,10 @@
   </script>
 
   <script nonce="%sveltekit.nonce%">
-    // Applied before first paint so a dark-mode user never sees a white flash.
+    // Crisp light mode by default; apply persisted dark preference before first paint.
     try {
       const t = localStorage.getItem('sentinel-theme');
-      if (t) document.documentElement.dataset.theme = t;
-      else if (matchMedia('(prefers-color-scheme: dark)').matches)
-        document.documentElement.dataset.theme = 'dark';
+      document.documentElement.dataset.theme = t === 'dark' ? 'dark' : 'light';
     } catch {}
   </script>
   <!-- Google Tag (GTM-PJ6TXZ9W) -->
